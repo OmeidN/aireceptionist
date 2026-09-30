@@ -1,6 +1,6 @@
 # M0: Foundation
 
-Status: NOT STARTED
+Status: IN PROGRESS
 
 Plan sections to read: 3 (Tech stack), 5 (Repository structure), 6 (Data model), 11 (Instructions for the Cursor agent).
 
