@@ -1,0 +1,10 @@
+{
+  "as_of": "2026-10-03",
+  "note": "Published list prices used for estimates. Reconcile with invoices; do not treat as a bill.",
+  "twilio_usd_per_minute": 0.0085,
+  "deepgram_usd_per_minute": 0.0077,
+  "llm_input_usd_per_million": 0.4,
+  "llm_cached_input_usd_per_million": 0.1,
+  "llm_output_usd_per_million": 1.6,
+  "cartesia_usd_per_character": 0.00003
+}

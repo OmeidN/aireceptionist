@@ -5,16 +5,17 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
-from api.db import get_engine, ping
+import api.event_loop  # noqa: F401  # selector loop before any connection on Windows
+from api import db
 from api.settings import get_settings
 
 app = FastAPI(title="AI Receptionist API", version="0.0.1")
 
 
 @app.get("/health")
-def health() -> JSONResponse:
+async def health() -> JSONResponse:
     """Liveness + a real database ping."""
-    db_ok = ping(get_engine())
+    db_ok = await db.ping(db.get_engine())
     body = {"status": "ok" if db_ok else "degraded", "db": "ok" if db_ok else "error"}
     return JSONResponse(body, status_code=200 if db_ok else 503)
 

@@ -39,5 +39,27 @@ services:
       retries: 5
       start_period: 15s
 
+  agent:
+    build:
+      context: .
+      dockerfile: apps/agent/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-aireceptionist}
+      AGENT_PORT: ${AGENT_PORT:-8001}
+    ports:
+      - "${AGENT_PORT:-8001}:${AGENT_PORT:-8001}"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:${AGENT_PORT:-8001}/health').status==200 else 1)\""]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+
 volumes:
   pgdata:

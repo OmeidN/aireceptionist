@@ -1,6 +1,6 @@
 # M0: Foundation
 
-Status: AWAITING HUMAN CHECK
+Status: DONE
 
 Plan sections to read: 3 (Tech stack), 5 (Repository structure), 6 (Data model), 11 (Instructions for the Cursor agent).
 
@@ -52,7 +52,7 @@ Before starting: propose a short implementation plan for this milestone (the pla
 - [x] All six tables exist with the columns listed in plan section 6 (`tests/test_db_schema.py::test_all_tables_and_columns_exist`, plus ORM-vs-migration parity test).
 - [x] Lint, format check, and typecheck pass with zero errors (`ruff check`, `ruff format --check`, `mypy --strict`: 30 source files, 0 issues).
 - [x] `pytest` passes with zero failures and zero skipped tests (56 passed, 0 skipped).
-- [ ] CI workflow runs green on the branch. **Blocked on human:** no remote exists yet. Workflow is written at `.github/workflows/ci.yml`; needs a push to GitHub to run. See manual checks.
+- [x] CI workflow runs green on the branch. Owner confirmed both GitHub checks passed (2026-10-03).
 - [x] Secret scan (`scripts/check_secrets.py`, covers `sk-`, Twilio SIDs, private key blocks, AWS/Google keys, Fernet keys) returns nothing. Also wired into CI.
 - [x] `.env` is in `.gitignore` and is not committed (`git check-ignore .env` -> ignored; `git ls-files` has no `.env`).
 
@@ -62,9 +62,9 @@ Light review only. No phone or audio yet.
 
 **Manual tasks (things only you can do):**
 
-- [ ] Create a GitHub repository (private) and push: `git remote add origin <url>` then `git push -u origin main`. This is what makes the CI check run. Confirm both CI jobs (`checks` and `docker`) go green; if not, send the failing job log back.
-- [ ] Optionally, stop or re-port your local `postgresql-x64-18` Windows service if you would rather have the compose DB on 5432. Not required: the project defaults to host port 5433 to avoid the clash.
-- [ ] Keep `.env` local. It was created from `.env.example` with dev defaults and no real keys. Do not fill in provider keys yet (M1 will tell you which ones).
+- [x] Create a GitHub repository and push. Both CI jobs passed (owner, 2026-10-03).
+- [x] Host port stays **5433**. Another project uses 5432. Same Postgres; only the port on this machine differs. Do not move it back to 5432.
+- [ ] Keep `.env` local. The agent edits `.env.example` only; you copy new variables into `.env` yourself. Do not fill in provider keys until M1 asks for them.
 
 **Manual checks (review):**
 
@@ -72,7 +72,8 @@ Light review only. No phone or audio yet.
 - [ ] Skim the provider interfaces in `packages/core/interfaces/`. Confirm they are small and do not leak provider-specific types (no Twilio or Deepgram objects in the signatures). Flag anything you want renamed before M1 builds on them.
 - [ ] Confirm `.env.example` lists every variable you expect to need (Twilio, Deepgram, LLM, Cartesia, Google, DB, encryption key) even though they are unused for now.
 - [ ] Review the config schema in `packages/core/config/tenant.py` and confirm the defaults match how you think about a tenant (e.g. urgent-case thresholds `no_heat_urgent_below_f = 40`, `no_ac_urgent_above_f = 90`; default after-hours urgent action is `take_message`).
-- [ ] Review the three decisions listed in the handoff report and say yes/no to each.
+- [x] The three recommendations were accepted by the owner on 2026-10-03 (async database, Python 3.12 in Docker/CI, GitHub Actions).
+- [ ] Remaining review items above were **deferred by the owner** on 2026-10-03 so M1 could start. They are not verified.
 
 ## Exit criteria
 
@@ -90,17 +91,18 @@ All automated checks pass, human review has no blocking comments, handoff report
   - `core.crypto.Encryptor` (Fernet) keyed from `ENCRYPTION_KEY`; clear error when missing.
   - Tooling: ruff (lint + format), mypy strict, pytest (56 tests, DB tests fail rather than skip when Postgres is absent), `scripts/check_secrets.py`, `Makefile`, GitHub Actions CI (`checks` job with Postgres service; `docker` job that builds the image, runs compose, and curls `/health`).
 - **What is untested or partially tested:**
-  - CI has never actually run (no remote yet). It is a straightforward translation of the local commands, but expect the first push to shake out something small (most likely the `docker` job's `--wait` timing).
+  - CI ran green on GitHub (owner, 2026-10-03).
   - `Encryptor` is not yet used by any code path (no integrations are written until M3). The `integrations` table exists and the helper is unit-tested.
   - Stubs are tested for interface conformance and behavior, but no real adapter exists yet, so the interfaces have not been validated against a real SDK (M1 will do that and may adjust signatures).
 - **Known issues:**
-  - A locally installed PostgreSQL 18 service on this machine occupies port 5432, so the compose DB is published on host port **5433** (configurable via `POSTGRES_HOST_PORT`). All defaults (`.env.example`, settings, tests) use 5433. CI uses 5432 explicitly because the runner has no conflicting service.
+  - Compose Postgres stays on host port **5433** (`POSTGRES_HOST_PORT`). Confirmed by the owner (2026-10-03): another project uses 5432. Functionally identical to 5432; CI still uses 5432 on the runner because nothing else is bound there.
   - Starlette emits a deprecation warning recommending `httpx2` for `TestClient`. Cosmetic; can be addressed by swapping the `httpx` dev dependency for `httpx2` if you want a warning-free run.
   - Windows without `make`: use the `uv run ...` commands from the README table instead of `make check`.
-- **Decisions needed from the owner:**
-  1. **Sync vs async database layer.** M0 uses a synchronous SQLAlchemy engine (psycopg3) for the API, which is the simplest option and fine for FastAPI. The agent pipeline (M1+, asyncio/Pipecat) will need an async session or a thread-offloaded sync session for call logging. Default plan if you say nothing: keep sync in the API, add an async engine in the agent in M1.
-  2. **Python version in containers/CI.** Local machine has 3.13; Docker and CI pin 3.12 for library compatibility (Pipecat and audio libs lag). `requires-python >= 3.11`. OK?
-  3. **Repository hosting.** CI is written for GitHub Actions. If you prefer Cursor Origin or another host, the workflow needs porting.
+- **Decisions (accepted by the owner 2026-10-03):**
+  1. **Database layer:** one async SQLAlchemy engine (psycopg async) shared by the API and the agent. Alembic stays synchronous because the migration tool is synchronous; that is not a second application engine.
+  2. **Python:** Docker, CI, and `uv` pin 3.12 (`.python-version`). Revisit 3.13 only after Pipecat's install matrix supports it.
+  3. **CI host:** GitHub Actions.
+- **Manual checks:** owner deferred the unread review items on 2026-10-03 and asked to start M1 anyway.
 - **Commands to reproduce the automated checks:**
   ```
   uv sync

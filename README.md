@@ -29,7 +29,21 @@ uv sync                              # creates .venv and installs everything (in
 docker compose up -d db              # only the database
 uv run alembic upgrade head          # migrate the dev database
 uv run uvicorn api.main:app --reload # API on http://localhost:8000
+uv run uvicorn agent.app:app --port 8001 # voice agent on http://localhost:8001
 ```
+
+`uv` uses Python 3.12 (see `.python-version`), which is also the version in Docker and CI.
+
+### A local call without a phone
+
+With the database up and migrations applied, start the agent (stub providers need no API keys) and play a tone into it:
+
+```bash
+uv run uvicorn agent.app:app --port 8001
+uv run python scripts/simulate_call.py --url ws://localhost:8001/ws
+```
+
+A real phone call needs `TELEPHONY_PROVIDER=twilio`, `STT_PROVIDER=deepgram`, `LLM_PROVIDER=openai`, `TTS_PROVIDER=cartesia`, the keys in `.env.example`, and `PUBLIC_BASE_URL` set to an https tunnel (ngrok) that Twilio can reach. Point the Twilio number's voice webhook at `https://<tunnel>/twilio/voice` (HTTP POST).
 
 ### Checks
 

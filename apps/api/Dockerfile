@@ -13,14 +13,14 @@ WORKDIR /app
 
 # Install dependencies first for layer caching.
 COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --frozen --no-dev --no-group agent --no-install-project
 
 # Then the source.
 COPY packages ./packages
 COPY apps/api ./apps/api
 COPY apps/agent ./apps/agent
 COPY alembic.ini ./
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev --no-group agent
 
 ENV PATH="/opt/venv/bin:$PATH"
 

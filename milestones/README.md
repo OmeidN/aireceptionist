@@ -12,7 +12,7 @@ This folder breaks `../hvac-ai-receptionist-build-plan.md` into one file per mil
 6. Some milestones have **Manual checks (human)**. The agent cannot mark these as passed. When the automated checks are green, the agent writes the handoff report, sets Status to `AWAITING HUMAN CHECK`, and stops. The human runs the manual checks and sets Status to `DONE` (or reports failures, and the agent returns to fixing).
 7. If a milestone has no manual checks, the agent may set Status to `DONE` once automated checks pass and the handoff report is written.
 8. Before using any third-party SDK (Pipecat, Twilio, Deepgram, Cartesia, Google Calendar), check the current official documentation. Do not rely on memory.
-9. Never commit secrets. Every credential lives in environment variables and is documented in `.env.example`.
+9. Never commit secrets. Every credential lives in environment variables and is documented in `.env.example`. The agent edits `.env.example` only. The owner copies new or changed variables into `.env`.
 10. If something in a milestone is ambiguous or requires a product decision, record it under **Decisions needed** in the handoff report and choose the simplest reasonable default so work can continue. Do not silently widen or narrow scope.
 
 ## Status values

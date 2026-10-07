@@ -1,6 +1,6 @@
 # M1: A call that talks
 
-Status: NOT STARTED
+Status: AWAITING HUMAN CHECK
 
 Plan sections to read: 2 (quality targets), 3 (Tech stack), 4 (Architecture), 7 (agent behavior: disclosure, "never do"), 11 (Instructions).
 
@@ -32,6 +32,7 @@ Out of scope:
 
 ## Agent build instructions
 
+0. **Async database.** Before call logging, convert the API engine in `apps/api/db.py` to SQLAlchemy asyncio + psycopg (owner decision, 2026-10-03). Alembic stays synchronous. One application engine only.
 1. **Check current docs first.** Read the current official documentation for Pipecat (pipeline, transports, Twilio integration example), Twilio Media Streams (TwiML `<Connect><Stream>`, websocket message format, mulaw 8kHz), Deepgram streaming (model, endpointing, keyword boosting), and Cartesia streaming TTS. Record the versions you pinned in `docs/providers.md`.
 2. **Telephony adapter.** Implement `TwilioTelephony` in `/apps/agent/adapters/telephony/twilio.py` behind the `Telephony` interface. Add a FastAPI (or Pipecat-provided) HTTP endpoint that answers Twilio's inbound-call webhook with TwiML that opens a `<Stream>` to the agent websocket. Validate the Twilio request signature on the webhook.
 3. **STT adapter.** Implement `DeepgramSTT` behind the `STT` interface using streaming with interim results and endpointing. Expose a `keywords` parameter now (unused until M2). Emit final transcripts with confidence scores.
@@ -49,13 +50,13 @@ Out of scope:
 
 ## Automated checks (agent must pass)
 
-- [ ] All M0 checks still pass.
-- [ ] Unit tests for latency calc, cost calc, audio conversion, signature validation pass.
-- [ ] `simulate_call.py` against a locally running agent with **stub** providers completes a round trip: greeting audio received, a caller WAV is sent, response audio received, a `calls` row is written with `latency_stats` and `cost_breakdown` populated.
-- [ ] `simulate_call.py` with **real** providers (agent runs this once locally with the human's keys) produces a coherent text transcript in the `calls` row; paste the transcript into the handoff report.
-- [ ] Log output contains one structured latency record per turn with all four sub-latencies present.
-- [ ] Webhook rejects requests with an invalid Twilio signature (test).
-- [ ] Lint, typecheck, CI green.
+- [x] All M0 checks still pass locally (`pytest`: 71 passed, 0 skipped). Docker/CI have not been re-run on this commit yet (see manual tasks).
+- [x] Unit tests for latency calc, cost calc, audio conversion, signature validation pass.
+- [x] `simulate_call.py` against a locally running agent with **stub** providers completes a round trip. 2026-10-03: `{"greeting_bytes": 1600, "reply_bytes": 1600}`. The DB assertion is `tests/test_stub_call.py` (calls row with transcript, `latency_stats`, `cost_breakdown`).
+- [ ] `simulate_call.py` with **real** providers. Blocked: no Deepgram, OpenAI, or Cartesia keys in the environment. Paste the transcript here once it has been run.
+- [x] Log output contains one structured latency record per turn with `stt_ms`, `llm_ttft_ms`, `tts_ttfb_ms`, and `total_ms` (`tests/test_stub_call.py` and `tests/test_turn_metrics.py`).
+- [x] Webhook rejects requests with an invalid Twilio signature (`tests/test_greeting_and_webhook.py`).
+- [ ] Lint and typecheck pass locally. CI has not run this commit yet. Push and confirm both jobs, including the new agent image.
 
 ## Manual checks (human)
 
@@ -73,11 +74,47 @@ All automated checks pass and the human confirms all manual checks. Set Status t
 
 ## Handoff report
 
-- Completed on:
-- What works:
-- What is untested or partially tested:
-- Measured p50 / p95 latency on the manual test call:
-- Measured cost per minute on the manual test call:
-- Known issues:
-- Decisions needed from the owner:
-- Commands to reproduce the automated checks:
+- **Completed on:** 2026-10-03 for everything that does not need provider keys. Real-call checks are waiting on you.
+- **What works:**
+  - The API and the agent share one async SQLAlchemy engine (psycopg). Alembic stays synchronous. On Windows the process selects the selector event loop, because psycopg async cannot use the default Proactor loop. Docker/Linux is unaffected.
+  - `uv` is pinned to Python 3.12 (`.python-version`). Docker and CI already use 3.12.
+  - Agent service `apps/agent/app.py`: `POST /twilio/voice` (Twilio signature, TwiML `<Connect><Stream>` with from/to parameters) and `WS /ws`.
+  - Stub pipeline (the default, no keys): greeting with the AI disclosure, a reply after the caller sends audio, a 5-second "are you still there?" prompt, per-turn latency log, and a `calls` row for the hardcoded Summit HVAC tenant.
+  - Real pipeline in `apps/agent/pipeline.py`: Pipecat 1.12.0, Deepgram nova-3 (`keyterm` boosting), OpenAI `gpt-4.1-mini`, Cartesia, Silero VAD for barge-in, 8 kHz audio, idle prompt at 5 seconds. It runs only when `STT_PROVIDER`, `LLM_PROVIDER`, and `TTS_PROVIDER` are all not `stub`.
+  - `scripts/simulate_call.py` speaks Twilio media-stream JSON. Verified against the stub agent.
+  - Versions and price-table notes: `docs/providers.md`, `apps/agent/pricing.json`.
+- **What is untested or partially tested:**
+  - No live call to Deepgram, OpenAI, Cartesia, or Twilio. The Pipecat wiring matches the current docs and installed APIs, but it has not been executed.
+  - Barge-in, silence handling, and voice quality on a real phone are manual checks below.
+  - Prompt caching will not hit yet: OpenAI only caches prompts past about 1024 tokens, and this prompt is shorter. The system prompt is still the stable first message.
+  - CI has not run this commit. `docker compose` now builds an agent image as well as the API.
+- **Measured p50 / p95 latency on the manual test call:** not measured. No real call yet.
+- **Measured cost per minute on the manual test call:** not measured. Stub calls write a cost breakdown from `pricing.json` using the short stub audio, which is not a real-provider figure.
+- **Known issues:**
+  - Pipecat still imports the deprecated `audioop` module. That warns on 3.13 and is why the runtime stays on 3.12. One pytest warning remains.
+  - The stub path does not transcribe the WAV. It records a fixed caller line so the database row is readable. Real transcription starts when Deepgram is selected.
+- **Decisions needed from the owner:** none for the defaults below. Say if you want a different LLM.
+  - LLM provider is OpenAI, model `gpt-4.1-mini`, key in `LLM_API_KEY`.
+- **Commands to reproduce the automated checks:**
+  ```
+  uv sync
+  docker compose up -d db
+  uv run ruff check . && uv run ruff format --check . && uv run mypy
+  uv run python scripts/check_secrets.py
+  uv run pytest -q
+  uv run uvicorn agent.app:app --port 8001
+  uv run python scripts/simulate_call.py --url ws://127.0.0.1:8001/ws
+  ```
+
+## What you need to do before a real call
+
+Copy the new `.env.example` lines into your `.env` (`AGENT_PORT`, `RECORDS_CALLS`, `LLM_MODEL`, and the provider block). Then fill in:
+
+- `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`
+- `DEEPGRAM_API_KEY`
+- `LLM_API_KEY` (OpenAI) and `LLM_MODEL=gpt-4.1-mini`
+- `CARTESIA_API_KEY` and `CARTESIA_DEFAULT_VOICE_ID` (optional; there is a default voice)
+- `PUBLIC_BASE_URL` = the https ngrok (or similar) URL, with no path
+- Set `TELEPHONY_PROVIDER=twilio`, `STT_PROVIDER=deepgram`, `LLM_PROVIDER=openai`, `TTS_PROVIDER=cartesia`
+
+In the Twilio console, set the number's voice webhook to `POST https://<tunnel>/twilio/voice`. Start the agent (`uv run uvicorn agent.app:app --port 8001`) with the tunnel aimed at port 8001. Then run the manual checks above. Push this commit when you want CI to build the new agent image.
